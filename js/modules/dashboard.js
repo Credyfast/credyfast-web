@@ -234,12 +234,22 @@ const Dashboard = (() => {
 
     const mostrados = _arqueosData.slice(0, _arqueosVisibles);
     const headers = [
-      { key: 'Fecha',           label: 'Fecha y Hora', render: r => fmt.dateTime(r['Fecha']) },
-      { key: 'Cajero_Username', label: 'Cajero',       class: 'td-bold', render: r => `<strong>${r['Cajero_Username']}</strong>` },
-      { key: 'Total_Fisico',    label: 'Total Físico', class: 'td-amount td-right', render: r => fmt.currency(r['Total_Fisico']) },
-      { key: 'Resultado',       label: 'Resultado',    render: r => badgeEstado(r['Resultado']) },
-      { key: 'Supervisado_Por', label: 'Supervisó',    render: r => r['Supervisado_Por'] || '—' },
-      { key: 'Sucursal',        label: 'Sucursal',     render: r => `<span class="badge">${r['Sucursal'] || '—'}</span>` },
+      { key: 'Fecha',           label: 'Fecha y Hora',   render: r => fmt.dateTime(r['Fecha']) },
+      { key: 'Cajero_Username', label: 'Cajero',         class: 'td-bold', render: r => `<strong>${r['Cajero_Username']}</strong>` },
+      { key: 'Total_Fisico',    label: 'Total Físico',   class: 'td-amount td-right', render: r => fmt.currency(r['Total_Fisico']) },
+      { key: 'Saldo_Sistema',   label: 'Total Sistema',  class: 'td-amount td-right', render: r => fmt.currency(r['Saldo_Sistema']) },
+      { key: 'Diferencia',      label: 'Diferencia',     class: 'td-amount td-right', render: r => {
+        const dif = parseFloat(r['Diferencia']) || 0;
+        const res = String(r['Resultado'] || '').toUpperCase();
+        if (res === 'CORRECTO' || Math.abs(dif) < 0.01) {
+          return `<span style="font-weight:700;color:var(--cf-success)">$0.00</span>`;
+        }
+        if (dif > 0) {
+          return `<span style="font-weight:700;color:var(--cf-warning)">+${fmt.currency(dif)}</span>`;
+        }
+        return `<span style="font-weight:700;color:var(--cf-danger)">-${fmt.currency(Math.abs(dif))}</span>`;
+      }},
+      { key: 'Resultado',       label: 'Resultado',      render: r => badgeEstado(r['Resultado']) },
     ];
 
     const ths = headers.map(h => `<th>${h.label}</th>`).join('');
