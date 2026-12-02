@@ -264,6 +264,7 @@ const Caja = (() => {
     on('modal-cartera-close', 'click', () => $('modal-cartera').classList.add('hidden'));
     on('modal-corte-close',   'click', () => $('modal-corte').classList.add('hidden'));
 
+    on('btn-retiro-confirm', 'click', _confirmarRetiro);
     _initContadoEvents();
   }
 
@@ -334,22 +335,61 @@ const Caja = (() => {
   }
 
   // ── Retiro ────────────────────────────────────────────────
+  let _retiroEnProceso = false;
+  let _retiroRequestId = null;
+
   function _openRetiro() {
+    _retiroEnProceso = false;
+    _retiroRequestId = 'RET_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+    if ($('retiro-monto')) $('retiro-monto').value = '';
+    if ($('retiro-comentarios')) $('retiro-comentarios').value = '';
+    const btn = $('btn-retiro-confirm');
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>Confirmar Retiro`;
+    }
     $('modal-retiro').classList.remove('hidden');
     $('modal-retiro').style.display = 'flex';
-    on('btn-retiro-confirm', 'click', async () => {
-      let monto; try { monto = requireNum($('retiro-monto').value, 'Monto', 0.01); }
-      catch(e) { toast(e.message, 'warning'); return; }
-      const tipo = $('retiro-tipo').value;
-      const comentarios = $('retiro-comentarios').value;
-      showLoading(true);
-      try {
-        const res = await API.cajaRetiro({ monto, tipo, comentarios });
-        if (res.ok) { toast(res.message, 'success'); $('modal-retiro').classList.add('hidden'); _loadSaldo(); _loadMovimientos(); }
-        else { toast(res.message, 'error'); }
-      } catch(_) { toast('Error de conexión.', 'error'); }
-      finally { showLoading(false); }
-    });
+  }
+
+  async function _confirmarRetiro() {
+    if (_retiroEnProceso) return;
+    let monto; try { monto = requireNum($('retiro-monto').value, 'Monto', 0.01); }
+    catch(e) { toast(e.message, 'warning'); return; }
+    const tipo = $('retiro-tipo').value;
+    const comentarios = $('retiro-comentarios').value;
+
+    const btn = $('btn-retiro-confirm');
+    _retiroEnProceso = true;
+    if (btn) { btn.disabled = true; btn.textContent = 'Procesando retiro…'; }
+    showLoading(true);
+    try {
+      const res = await API.cajaRetiro({ monto, tipo, comentarios, requestId: _retiroRequestId });
+      if (res.ok) {
+        toast(res.message, 'success');
+        _retiroRequestId = null;
+        if ($('retiro-monto')) $('retiro-monto').value = '';
+        if ($('retiro-comentarios')) $('retiro-comentarios').value = '';
+        $('modal-retiro').classList.add('hidden');
+        _loadSaldo();
+        _loadMovimientos();
+      } else {
+        toast(res.message, 'error');
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>Confirmar Retiro`;
+        }
+      }
+    } catch(_) {
+      toast('Error de conexión.', 'error');
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>Confirmar Retiro`;
+      }
+    } finally {
+      _retiroEnProceso = false;
+      showLoading(false);
+    }
   }
 
   // ── Venta de Contado ──────────────────────────────────────
@@ -793,8 +833,12 @@ const Caja = (() => {
   }
 
   // ── Vaciar Cartera ────────────────────────────────────────
+  let _carteraEnProceso = false;
+
   function _openCartera() {
     _loadCobradores();
+    _carteraEnProceso = false;
+    const reqId = 'VAC_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
     $('modal-cartera').classList.remove('hidden');
     $('modal-cartera').style.display = 'flex';
     setHTML('cartera-body', `
@@ -805,22 +849,28 @@ const Caja = (() => {
       <button class="btn btn-primary btn-full" id="btn-cartera-confirm">🧳 Confirmar Vaciado</button>
     `);
     on('btn-cartera-confirm', 'click', async () => {
+      if (_carteraEnProceso) return;
       const cobradorId = $('cartera-cobrador-id')?.value.trim();
       let monto; try { monto = requireNum($('cartera-monto').value, 'Monto', 0.01); }
       catch(e) { toast(e.message, 'warning'); return; }
       if (!cobradorId) { toast('ID del cobrador es obligatorio.', 'warning'); return; }
+      const btn = $('btn-cartera-confirm');
+      _carteraEnProceso = true;
+      if (btn) { btn.disabled = true; btn.textContent = 'Procesando…'; }
       showLoading(true);
       try {
-        const res = await API.cajaVaciarCartera({ cobradorId, monto, comentarios: $('cartera-comentarios').value });
+        const res = await API.cajaVaciarCartera({ cobradorId, monto, comentarios: $('cartera-comentarios').value, requestId: reqId });
         if (res.ok) { toast(res.message, 'success'); $('modal-cartera').classList.add('hidden'); _loadSaldo(); _loadMovimientos(); _loadCobradores(); }
-        else { toast(res.message, 'error'); }
-      } catch(_) { toast('Error de conexión.', 'error'); }
-      finally { showLoading(false); }
+        else { toast(res.message, 'error'); if (btn) { btn.disabled = false; btn.textContent = '🧳 Confirmar Vaciado'; } }
+      } catch(_) { toast('Error de conexión.', 'error'); if (btn) { btn.disabled = false; btn.textContent = '🧳 Confirmar Vaciado'; } }
+      finally { _carteraEnProceso = false; showLoading(false); }
     });
   }
 
   // ── Vaciar cobrador específico desde tabla ─────────────────
   function _vaciarCobrador(cobradorId, saldo, nombre) {
+    _carteraEnProceso = false;
+    const reqId = 'VAC_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
     $('modal-cartera').classList.remove('hidden');
     $('modal-cartera').style.display = 'flex';
     const displayNombre = nombre || cobradorId;
@@ -835,15 +885,19 @@ const Caja = (() => {
       <button class="btn btn-primary btn-full" id="btn-cartera-confirm">🧳 Confirmar Vaciado</button>
     `);
     on('btn-cartera-confirm', 'click', async () => {
+      if (_carteraEnProceso) return;
       let monto; try { monto = requireNum($('cartera-monto').value, 'Monto', 0.01); }
       catch(e) { toast(e.message, 'warning'); return; }
+      const btn = $('btn-cartera-confirm');
+      _carteraEnProceso = true;
+      if (btn) { btn.disabled = true; btn.textContent = 'Procesando…'; }
       showLoading(true);
       try {
-        const res = await API.cajaVaciarCartera({ cobradorId, monto, comentarios: $('cartera-comentarios').value });
+        const res = await API.cajaVaciarCartera({ cobradorId, monto, comentarios: $('cartera-comentarios').value, requestId: reqId });
         if (res.ok) { toast(res.message, 'success'); $('modal-cartera').classList.add('hidden'); _loadSaldo(); _loadMovimientos(); _loadCobradores(); }
-        else { toast(res.message, 'error'); }
-      } catch(_) { toast('Error de conexión.', 'error'); }
-      finally { showLoading(false); }
+        else { toast(res.message, 'error'); if (btn) { btn.disabled = false; btn.textContent = '🧳 Confirmar Vaciado'; } }
+      } catch(_) { toast('Error de conexión.', 'error'); if (btn) { btn.disabled = false; btn.textContent = '🧳 Confirmar Vaciado'; } }
+      finally { _carteraEnProceso = false; showLoading(false); }
     });
   }
 
